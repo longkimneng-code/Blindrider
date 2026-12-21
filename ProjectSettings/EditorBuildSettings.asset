@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/BlindRideMenu.unity
+    guid: 9647b9640d234f64a8bb7407d694a09f
+  - enabled: 1
     path: Assets/Scenes/GameScene.unity
     guid: ae58412aee4f405890f1cccb69aace2f
   m_configObjects:

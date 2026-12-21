@@ -20,6 +20,16 @@ public class CarEngineSound : MonoBehaviour
     private Rigidbody rb;
     private InputAction moveAction;
     private bool isInitialized = false;
+    private bool networkDrive;
+    private float networkSpeed;
+    private float networkThrottle;
+
+    public void SetNetworkDrive(float speed, float throttle)
+    {
+        networkDrive = true;
+        networkSpeed = Mathf.Max(0, speed);
+        networkThrottle = throttle;
+    }
 
     private void Awake()
     {
@@ -51,19 +61,16 @@ public class CarEngineSound : MonoBehaviour
         isInitialized = true;
     }
 
-    private void OnEnable() => moveAction?.Enable();
-    private void OnDisable() => moveAction?.Disable();
-
     private void Update()
     {
         if (!isInitialized || rb == null || moveAction == null) return;
         
-        float speed = rb.linearVelocity.magnitude;
+        float speed = networkDrive ? networkSpeed : rb.linearVelocity.magnitude;
         
         // Read input from New Input System
-        Vector2 moveInput = moveAction.ReadValue<Vector2>();
-        bool isAccelerating = moveInput.y > 0.1f; // W or Up Arrow
-        bool isBraking = moveInput.y < -0.1f;     // S or Down Arrow
+        float pedal = networkDrive ? networkThrottle : moveAction.ReadValue<Vector2>().y;
+        bool isAccelerating = pedal > 0.1f;
+        bool isBraking = pedal < -0.1f;
         
         // Determine target clip based on speed AND throttle input
         AudioClip targetClip = idleClip;

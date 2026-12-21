@@ -43,6 +43,24 @@ public class CarMovement : MonoBehaviour
     private float steeringAngle;
     private float wheelRoll;
     private bool grounded;
+    private bool externalInput;
+
+    public Vector2 CurrentDriveInput => driveInput;
+    public float CurrentSteeringAngle => steeringAngle;
+    public float CurrentWheelRoll => wheelRoll;
+
+    public void SetNetworkInput(Vector2 input)
+    {
+        externalInput = true;
+        driveInput = Vector2.ClampMagnitude(input, 1f);
+    }
+
+    public void ApplyRemoteWheelPose(float steering, float roll)
+    {
+        steeringAngle = steering;
+        wheelRoll = roll;
+        UpdateWheelVisuals();
+    }
 
     private struct Wheel
     {
@@ -92,7 +110,8 @@ public class CarMovement : MonoBehaviour
 
     private void Update()
     {
-        driveInput = moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
+        if (!externalInput)
+            driveInput = moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
     }
 
     private void FixedUpdate()
@@ -263,6 +282,11 @@ public class CarMovement : MonoBehaviour
     private void AnimateWheels(float speed, float dt)
     {
         wheelRoll = Mathf.Repeat(wheelRoll + speed / wheelRadius * Mathf.Rad2Deg * dt, 360f);
+        UpdateWheelVisuals();
+    }
+
+    private void UpdateWheelVisuals()
+    {
         foreach (Wheel wheel in wheels)
         {
             Quaternion steer = Quaternion.AngleAxis(wheel.Front ? steeringAngle : 0f, Vector3.up);

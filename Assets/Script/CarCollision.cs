@@ -1,4 +1,5 @@
 using UnityEngine;
+using System;
 
 [RequireComponent(typeof(AudioSource))]
 public class CarCollisionSound : MonoBehaviour
@@ -12,6 +13,7 @@ public class CarCollisionSound : MonoBehaviour
     public float maxImpactForce = 15f; // Force for full-volume crash
     
     private AudioSource audioSource;
+    public event Action<float> ImpactOccurred;
 
     private void Awake()
     {
@@ -25,10 +27,15 @@ public class CarCollisionSound : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
-        if (lightBumpClip == null || heavyCrashClip == null) return;
-        
         float impactForce = collision.relativeVelocity.magnitude;
         if (impactForce < minImpactForce) return;
+        PlayImpact(impactForce);
+        ImpactOccurred?.Invoke(impactForce);
+    }
+
+    public void PlayImpact(float impactForce)
+    {
+        if (lightBumpClip == null || heavyCrashClip == null || impactForce < minImpactForce) return;
         
         AudioClip clipToPlay;
         float volume;
