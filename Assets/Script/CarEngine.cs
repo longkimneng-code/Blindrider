@@ -44,12 +44,16 @@ public class CarEngineSound : MonoBehaviour
             Debug.LogError("CarEngineSound: Missing engine audio clips!");
             return;
         }
+
+        audioSource.volume = 0.01f; 
         
         if (moveAction == null)
         {
             Debug.LogError("CarEngineSound: Could not find 'Player/Move' action!");
             return;
         }
+
+        audioSource.spatialBlend = 0.0f; 
         
         // Start with idle
         audioSource.clip = idleClip;

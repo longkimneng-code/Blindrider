@@ -53,6 +53,11 @@ namespace BlindRide.Gameplay
         private CursorLockMode oldCursorLock;
         private bool oldCursorVisible;
 
+        // Match these exactly to CarCollisionSound thresholds for consistent audio
+        private const float MIN_IMPACT_FORCE = 2f;
+        private const float MAX_IMPACT_FORCE = 15f;
+        private const float MAX_COLLISION_VOLUME = 0.2f;
+
         public RideRole LocalRole => role;
         public Rigidbody SharedVehicle => body;
         public bool IsAuthority => session != null && session.IsHost;
@@ -86,12 +91,11 @@ namespace BlindRide.Gameplay
             movement.SetNetworkInput(Vector2.zero);
             if (!session.IsHost)
             {
-                // These are visual replicas. Only the host runs PhysX.
                 movement.enabled = false;
                 MakeReplica(body);
                 foreach (var prop in propBodies) MakeReplica(prop);
             }
-            else if (impact != null) impact.ImpactOccurred += HostImpact;
+            else if (impact != null) impact.ImpactOccurred.AddListener(HostImpact);
 
             parkingTarget = FindFirstObjectByType<RideParkingTarget>();
             drive = InputSystem.actions?.FindAction("Player/Move");
@@ -258,9 +262,21 @@ namespace BlindRide.Gameplay
             hud.SetGesture(gesture);
         }
 
+        /// <summary>
+        /// Handles collision events received over the network.
+        /// Calculates safe volume to protect voice chat clarity (Section 6).
+        /// </summary>
         private void OnImpactReceived(float force)
         {
-            if (!session.IsHost && role != RideRole.DeafPassenger) impact?.PlayImpact(force);
+            // Deaf Passenger and Mute Backseat hear remote impacts
+            // Blind Driver does NOT need remote impacts (already hears local ones via physics)
+            if (!session.IsHost && role != RideRole.BlindDriver && impact != null)
+            {
+                float normalizedImpact = Mathf.Clamp01((force - MIN_IMPACT_FORCE) / (MAX_IMPACT_FORCE - MIN_IMPACT_FORCE));
+                float safeVolume = normalizedImpact * MAX_COLLISION_VOLUME;
+                
+                impact.PlayImpact(force, safeVolume);
+            }
         }
 
         private void ApplyReplicaFrame()
@@ -301,9 +317,15 @@ namespace BlindRide.Gameplay
                 session.VoiceReceived -= voice.Receive;
                 session.ImpactReceived -= OnImpactReceived;
             }
-            if (impact != null) impact.ImpactOccurred -= HostImpact;
+    
+    // ✅ CORRECTED: Use RemoveListener for UnityEvent<float>
+           if (impact != null && impact.ImpactOccurred != null) 
+            impact.ImpactOccurred.RemoveListener(HostImpact);
+        
             escape?.Dispose();
-            if (gestureInputs != null) foreach (var action in gestureInputs) action.Dispose();
+            if (gestureInputs != null) 
+                foreach (var action in gestureInputs) action.Dispose();
+        
             AudioListener.volume = oldListenerVolume;
             Cursor.lockState = oldCursorLock;
             Cursor.visible = oldCursorVisible;

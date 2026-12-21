@@ -57,7 +57,7 @@ namespace BlindRide.Gameplay
             var help = Panel(root,"Controls",new Vector2(.5f,0),new Vector2(.5f,0),
                 new Vector2(0,30),new Vector2(width,60),navy);
             var helpText = Label(help,"Instructions",controls,new Vector2(12,-4),new Vector2(width-24,52),20,Color.white,true,TextAlignmentOptions.Center);
-            helpText.enableWordWrapping = false;
+            helpText.textWrappingMode = TextWrappingModes.NoWrap;
 
             if (role != RideRole.BlindDriver)
             {

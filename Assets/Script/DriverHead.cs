@@ -1,63 +1,79 @@
 using UnityEngine;
-using UnityEngine.InputSystem; // Required for New Input System
+using UnityEngine.InputSystem;
 
+[RequireComponent(typeof(Transform))]
 public class DriverHeadLook : MonoBehaviour
 {
-    [Header("Head Movement Settings")]
-    public float sensitivityX = 2f;
-    public float sensitivityY = 2f;
-    
-    [Header("Rotation Limits")]
-    public float minY = -45f;
-    public float maxY = 45f;
+    [Header("Mouse Sensitivity")]
+    public float mouseSensitivity = 2.0f;
 
-    private float rotationY = 0f;
+    [Header("Vertical Rotation Limits (X-Axis: Look Up/Down)")]
+    [Tooltip("Minimum X rotation (looking down). Negative values.")]
+    public float minXRotation = -30f; 
+    
+    [Tooltip("Maximum X rotation (looking up). Positive values.")]
+    public float maxXRotation = 30f;  
+
+    [Header("Horizontal Rotation Limits (Y-Axis: Look Left/Right)")]
+    [Tooltip("Minimum Y rotation (looking left/back). Negative values allow looking behind.")]
+    public float minYRotation = -45f; 
+    
+    [Tooltip("Maximum Y rotation (looking right/forward). Positive values.")]
+    public float maxYRotation = 45f;  
+
+    [Header("Smoothness")]
+    public float rotationSmoothSpeed = 10f;
+
+    private Transform headTransform;
     private InputAction lookAction;
+    private Vector2 currentLookInput;
+    
+    // Separate targets for each axis
+    private float targetXRotation;
+    private float targetYRotation;
+    private float currentXRotation;
+    private float currentYRotation;
 
     private void Awake()
     {
-        // Get the "Look" action from your existing InputSystem_Actions asset
-        // This matches the "Player/Look" action defined in your .inputactions file
+        headTransform = GetComponent<Transform>();
         lookAction = InputSystem.actions?.FindAction("Player/Look");
         
         if (lookAction == null)
-        {
-            Debug.LogError("DriverHeadLook: Could not find 'Player/Look' action in InputSystem_Actions!");
-        }
+            Debug.LogError("DriverHeadLook: 'Player/Look' action not found in Input System!");
+            
+        // Initialize current rotations to prevent snapping on start
+        Vector3 startEuler = headTransform.localEulerAngles;
+        currentXRotation = startEuler.x;
+        currentYRotation = startEuler.y;
+        targetXRotation = currentXRotation;
+        targetYRotation = currentYRotation;
     }
 
-    private void OnEnable()
-    {
-        if (lookAction != null) lookAction.Enable();
-    }
-
-    private void OnDisable()
-    {
-        if (lookAction != null) lookAction.Disable();
-    }
+    private void OnEnable() => lookAction?.Enable();
+    private void OnDisable() => lookAction?.Disable();
 
     private void Update()
     {
-        if (lookAction == null) return;
+        if (lookAction == null || headTransform == null) return;
 
-        // Read mouse delta from the New Input System
-        Vector2 lookInput = lookAction.ReadValue<Vector2>();
+        // Read mouse delta
+        Vector2 mouseDelta = lookAction.ReadValue<Vector2>();
+        currentLookInput = mouseDelta * mouseSensitivity * Time.deltaTime;
+
+        // --- VERTICAL (X-AXIS): Look Up/Down ---
+        targetXRotation -= currentLookInput.y; // Invert Y input for natural look up/down
+        targetXRotation = Mathf.Clamp(targetXRotation, minXRotation, maxXRotation);
+
+        // --- HORIZONTAL (Y-AXIS): Look Left/Right ---
+        targetYRotation += currentLookInput.x;
+        targetYRotation = Mathf.Clamp(targetYRotation, minYRotation, maxYRotation);
+
+        // Smoothly interpolate both axes
+        currentXRotation = Mathf.LerpAngle(currentXRotation, targetXRotation, rotationSmoothSpeed * Time.deltaTime);
+        currentYRotation = Mathf.LerpAngle(currentYRotation, targetYRotation, rotationSmoothSpeed * Time.deltaTime);
         
-        float mouseX = lookInput.x * sensitivityX;
-        float mouseY = lookInput.y * sensitivityY;
-
-        float rotationX = transform.localEulerAngles.y + mouseX;
-
-        if(rotationX > 180f) rotationX -= 360f;
-        if(rotationY < -180f) rotationX += 360f;
-
-        rotationX = Mathf.Clamp(rotationX, -85f, 85f);
-
-        // Rotate up/down (X-axis rotation, clamped)
-        rotationY -= mouseY;
-        rotationY = Mathf.Clamp(rotationY, minY, maxY);
-        
-        // Apply vertical rotation locally
-        transform.localEulerAngles = new Vector3(rotationY, rotationX, 0);
+        // Apply combined rotation
+        headTransform.localRotation = Quaternion.Euler(currentXRotation, currentYRotation, 0f);
     }
 }
