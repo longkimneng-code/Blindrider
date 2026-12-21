@@ -22,6 +22,10 @@ public class CarSpawner : MonoBehaviour
             var ride = car.GetComponent<MultiplayerRide>();
             if (ride == null) ride = car.AddComponent<MultiplayerRide>();
             ride.Initialize(lobby);
+            return;
         }
+#if UNITY_EDITOR
+        SoloPreview.Configure(car);
+#endif
     }
 }

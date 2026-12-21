@@ -112,6 +112,7 @@ namespace BlindRide.Menu
     public struct ReadyRoleMessage : NetworkMessage { public bool ready; }
     public struct RideLoadedMessage : NetworkMessage { }
     public struct RideDriveMessage : NetworkMessage { public Vector2 input; }
+    public struct RideLookMessage : NetworkMessage { public RideRole role; public Vector2 angles; }
     public struct RideGestureMessage : NetworkMessage { public RideGesture gesture; }
     public struct RideVoiceMessage : NetworkMessage { public byte[] samples; }
     public struct RideWorldMessage : NetworkMessage { public MultiplayerRide.WorldFrame frame; }

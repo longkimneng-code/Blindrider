@@ -10,7 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1098933500574097570}
   - component: {fileID: 3985715732909722454}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Blinddriverprofile
   m_TagString: Untagged
   m_Icon: {fileID: 0}

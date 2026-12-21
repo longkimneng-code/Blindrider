@@ -30,6 +30,7 @@ namespace BlindRide.Menu
             NetworkServer.RegisterHandler<ReadyRoleMessage>(ReadyRole);
             NetworkServer.RegisterHandler<RideLoadedMessage>(MarkLoaded);
             NetworkServer.RegisterHandler<RideDriveMessage>(Drive);
+            NetworkServer.RegisterHandler<RideLookMessage>(Look);
             NetworkServer.RegisterHandler<RideGestureMessage>(Gesture);
             NetworkServer.RegisterHandler<RideVoiceMessage>(Voice);
         }
@@ -39,6 +40,7 @@ namespace BlindRide.Menu
             NetworkClient.RegisterHandler<LobbyStateMessage>(Session.ReceiveRoster);
             NetworkClient.RegisterHandler<LobbyErrorMessage>(m => Session.ReceiveError(m.error));
             NetworkClient.RegisterHandler<RideWorldMessage>(m => Session.ReceiveWorld(m.frame));
+            NetworkClient.RegisterHandler<RideLookMessage>(Session.ReceiveLook);
             NetworkClient.RegisterHandler<RideGestureMessage>(m => Session.ReceiveGesture(m.gesture));
             NetworkClient.RegisterHandler<RideVoiceMessage>(m => Session.ReceiveVoice(m.samples));
             NetworkClient.RegisterHandler<RideImpactMessage>(m => Session.ReceiveImpact(m.force));
@@ -121,6 +123,16 @@ namespace BlindRide.Menu
             if (!float.IsFinite(input.x) || !float.IsFinite(input.y)) return;
             driveInput = new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.y, -1, 1));
             lastDrive = Time.realtimeSinceStartupAsDouble;
+        }
+
+        private void Look(NetworkConnectionToClient connection, RideLookMessage message)
+        {
+            if (!TryRole(connection, out message.role)) return;
+            if (!float.IsFinite(message.angles.x) || !float.IsFinite(message.angles.y)) return;
+
+            foreach (var seat in seats)
+                if (seat.Key != connection)
+                    seat.Key.Send(message, Channels.Unreliable);
         }
 
         private void Gesture(NetworkConnectionToClient connection, RideGestureMessage message)

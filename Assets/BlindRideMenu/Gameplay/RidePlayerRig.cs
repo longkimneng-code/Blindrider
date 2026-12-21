@@ -17,6 +17,12 @@ namespace BlindRide.Gameplay
         private InputAction look;
         private InputAction lookBack;
         private Quaternion restRotation;
+        private Vector3 eyePosition;
+        private readonly Transform[] heads = new Transform[LobbySnapshot.Capacity];
+        private readonly Quaternion[] headRest = new Quaternion[LobbySnapshot.Capacity];
+        private readonly Vector2[] headAngles = new Vector2[LobbySnapshot.Capacity];
+        private LobbySession session;
+        private float nextLookUpdate;
         private float yaw, pitch;
         private bool lookEnabled = true;
 
@@ -48,53 +54,101 @@ namespace BlindRide.Gameplay
             selected.gameObject.SetActive(true);
             selected.enabled = true;
             selected.tag = "MainCamera";
-            if (role != RideRole.BlindDriver)
-            {
-                // Keep the first-person eye position while hiding the local player's head.
-                // Each other player's copy of this character retains its visible head.
-                Transform ownHead = selected.transform.parent;
-                selected.transform.SetParent(transform, true);
-                if (ownHead != null && ownHead != transform)
-                    ownHead.localScale *= .001f;
-            }
-            var oldLook = blindCamera != null ? blindCamera.GetComponent<DriverHeadLook>() : null;
-            if (oldLook != null) oldLook.enabled = false;
+            RegisterHead(RideRole.BlindDriver, blindCamera);
+            RegisterHead(RideRole.DeafPassenger, deafCamera);
+            RegisterHead(RideRole.MuteBackseat, muteCamera);
 
+            // Keep our view independent of the neck animation. Other players see the full head.
+            selected.transform.SetParent(transform, true);
+            var ownHead = heads[(int)role];
+            if (ownHead != null) ownHead.localScale *= .001f;
             ActiveCamera = selected;
+            eyePosition = selected.transform.localPosition;
             restRotation = selected.transform.localRotation;
             look = InputSystem.actions?.FindAction("Player/Look");
             look?.Enable();
             lookBack = new InputAction("LookAtBackseat", InputActionType.Button, "<Keyboard>/tab");
             lookBack.Enable();
+            session = LobbySession.Instance;
+            if (session != null) session.LookReceived += ReceiveLook;
+        }
+
+        private void RegisterHead(RideRole role, Camera camera)
+        {
+            if (camera == null) return;
+            if (camera.TryGetComponent<DriverHeadLook>(out var oldLook)) oldLook.enabled = false;
+            var head = camera.transform.parent;
+            if (head == null || head == transform) return;
+            heads[(int)role] = head;
+            headRest[(int)role] = head.localRotation;
+        }
+
+        private void ReceiveLook(RideLookMessage message)
+        {
+            if (message.role != LocalRole)
+                headAngles[(int)message.role] = message.angles;
         }
 
         private void LateUpdate()
         {
-            if (ActiveCamera == null || !lookEnabled) return;
-            Vector2 delta = look != null ? look.ReadValue<Vector2>() : Vector2.zero;
-            float limit = LocalRole == RideRole.BlindDriver ? 80f : 170f;
-            yaw = Mathf.Clamp(yaw + delta.x * .11f, -limit, limit);
-            pitch = Mathf.Clamp(pitch - delta.y * .09f, -50f, 50f);
+            if (ActiveCamera == null) return;
+            float blend = 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime);
+            if (lookEnabled) UpdateView(blend);
 
-            if (LocalRole == RideRole.DeafPassenger && muteHead != null && lookBack.IsPressed())
+            if (session != null && session.RideRunning && Time.unscaledTime >= nextLookUpdate)
             {
-                Vector3 direction = muteHead.position - ActiveCamera.transform.position;
-                if (direction.sqrMagnitude > .001f)
-                {
-                    Quaternion target = Quaternion.LookRotation(direction, transform.up);
-                    ActiveCamera.transform.rotation = Quaternion.Slerp(ActiveCamera.transform.rotation,
-                        target, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
-                }
-                return;
+                session.SendLook(headAngles[(int)LocalRole]);
+                nextLookUpdate = Time.unscaledTime + .05f;
             }
 
-            Quaternion desired = restRotation * Quaternion.Euler(pitch, yaw, 0);
-            ActiveCamera.transform.localRotation = Quaternion.Slerp(ActiveCamera.transform.localRotation,
-                desired, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
+            for (int i = 0; i < heads.Length; i++)
+            {
+                if (heads[i] == null) continue;
+                Vector2 angles = headAngles[i];
+                var turn = Quaternion.Euler(Mathf.Clamp(angles.y, -35f, 35f),
+                    Mathf.Clamp(angles.x, -85f, 85f), 0f);
+                heads[i].localRotation = Quaternion.Slerp(heads[i].localRotation, headRest[i] * turn, blend);
+            }
+        }
+
+        private void UpdateView(float blend)
+        {
+            bool front = LocalRole == RideRole.DeafPassenger;
+            bool checkingSignal = front && muteHead != null && lookBack.IsPressed();
+            if (!checkingSignal)
+            {
+                Vector2 delta = look != null ? look.ReadValue<Vector2>() : Vector2.zero;
+                float limit = LocalRole == RideRole.BlindDriver ? 80f : 180f;
+                yaw = Mathf.Clamp(yaw + delta.x * .11f, -limit, limit);
+                pitch = Mathf.Clamp(pitch - delta.y * .09f, -50f, 50f);
+            }
+
+            var view = ActiveCamera.transform;
+            var position = transform.TransformPoint(eyePosition);
+            if (front)
+            {
+                // Lean into the gap between the front seats to clear the headrest.
+                float lean = checkingSignal ? 1f : Mathf.InverseLerp(90f, 155f, Mathf.Abs(yaw));
+                position -= (transform.right * .33f + transform.forward * .31f) * lean;
+            }
+            view.position = Vector3.Lerp(view.position, position, blend);
+
+            var target = Quaternion.Euler(0, yaw, 0) * restRotation * Quaternion.Euler(pitch, 0, 0);
+            var angles = new Vector2(yaw, pitch);
+            if (checkingSignal)
+            {
+                Vector3 chest = muteHead.position - transform.up * .1f;
+                Vector3 direction = transform.InverseTransformDirection(chest - position);
+                target = Quaternion.LookRotation(direction);
+                angles = new Vector2(-85f, Mathf.DeltaAngle(0, target.eulerAngles.x));
+            }
+            view.localRotation = Quaternion.Slerp(view.localRotation, target, blend);
+            headAngles[(int)LocalRole] = angles;
         }
 
         private void OnDestroy()
         {
+            if (session != null) session.LookReceived -= ReceiveLook;
             lookBack?.Dispose();
         }
     }

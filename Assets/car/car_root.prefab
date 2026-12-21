@@ -390,8 +390,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f409382f708ffc446886ed0f8ed13520, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BlindDriverPostProcess
-  blurRadius: 10
-  bokehThreshold: 0.5
+  contourShader: {fileID: 4800000, guid: 8b5fa232fc11c6440b845d7878dbfad6, type: 3}
 --- !u!1 &770652162331551589
 GameObject:
   m_ObjectHideFlags: 0
@@ -2979,7 +2978,7 @@ Transform:
   m_GameObject: {fileID: 8673299109843899359}
   serializedVersion: 2
   m_LocalRotation: {x: 0.06949193, y: 5.9327556e-14, z: -3.8925213e-13, w: 0.99758255}
-  m_LocalPosition: {x: 0, y: 0.19, z: 0.089}
+  m_LocalPosition: {x: 0, y: 0.19, z: 0.43}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

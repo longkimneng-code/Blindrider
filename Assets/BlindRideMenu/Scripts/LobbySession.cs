@@ -27,6 +27,7 @@ namespace BlindRide.Menu
         public string Status { get; private set; } = WelcomeStatus;
         public event Action Changed;
         public event Action<MultiplayerRide.WorldFrame> WorldReceived;
+        public event Action<RideLookMessage> LookReceived;
         public event Action<RideGesture> GestureReceived;
         public event Action<byte[]> VoiceReceived;
         public event Action<float> ImpactReceived;
@@ -136,6 +137,14 @@ namespace BlindRide.Menu
             if (RideRunning && SelectedRole == RideRole.BlindDriver && NetworkClient.isConnected)
                 NetworkClient.Send(new RideDriveMessage { input = input }, Channels.Unreliable);
         }
+
+        public void SendLook(Vector2 angles)
+        {
+            if (RideRunning && NetworkClient.isConnected)
+                NetworkClient.Send(new RideLookMessage { angles = angles }, Channels.Unreliable);
+        }
+
+        internal void ReceiveLook(RideLookMessage message) => LookReceived?.Invoke(message);
 
         public void SendGesture(RideGesture gesture)
         {
