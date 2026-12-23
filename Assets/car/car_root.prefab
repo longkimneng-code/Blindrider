@@ -3121,6 +3121,7 @@ GameObject:
   - component: {fileID: 8316682563560657074}
   - component: {fileID: 5602189125491700964}
   - component: {fileID: 3074203208252308903}
+  - component: {fileID: 3015786970269001259}
   m_Layer: 0
   m_Name: car_root
   m_TagString: Untagged
@@ -3389,6 +3390,19 @@ MonoBehaviour:
   muteCamera: {fileID: 1340188510259729488}
   muteHead: {fileID: 7185422089600330811}
   muteGestures: {fileID: 3759174170759070687}
+--- !u!114 &3015786970269001259
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9188158049251129875}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c3587f206f8228459a007a006a8c726, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LocalRoleTester
+  testRole: 2
 --- !u!1001 &253171389782197497
 PrefabInstance:
   m_ObjectHideFlags: 0
