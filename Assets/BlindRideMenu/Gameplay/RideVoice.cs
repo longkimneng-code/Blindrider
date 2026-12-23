@@ -5,67 +5,113 @@ namespace BlindRide.Gameplay
 {
     public class RideVoice : MonoBehaviour
     {
-        // These properties are required by MultiplayerRide.cs
         public string Status { get; private set; } = "Connecting...";
         public bool CaptureAllowed { get; set; } = true;
 
-        private RideRole role;
-        private NetworkVoiceChat voiceChat;
+        [Header("Voice")]
+        public int sampleRate = 16000;
+        public float sendInterval = 0.05f;
+        public float silenceThreshold = 0.01f;
 
-        // This is the method MultiplayerRide.cs calls when the ride starts
+        private LobbySession session;
+        private RideRole role;
+        private AudioClip micClip;
+        private string device;
+        private float nextSend;
+        private AudioSource playback;
+
         public void Configure(LobbySession lobby, RideRole playerRole)
         {
+            session = lobby;
             role = playerRole;
 
-            // 1. Get or add our new NetworkVoiceChat component
-            voiceChat = GetComponent<NetworkVoiceChat>();
-            if (voiceChat == null)
-                voiceChat = gameObject.AddComponent<NetworkVoiceChat>();
+            playback = gameObject.AddComponent<AudioSource>();
+            playback.spatialBlend = 0f; // teammates must be clearly audible
 
-            // 2. Apply role-based voice restrictions (Section 3)
-            switch (role)
-            {
-                case RideRole.BlindDriver:
-                    voiceChat.CanSpeak = true;  // Can talk to navigator
-                    voiceChat.CanHear = true;   // Must hear navigator
-                    break;
-                    
-                case RideRole.DeafPassenger:
-                    voiceChat.CanSpeak = true;  // Can give instructions
-                    voiceChat.CanHear = false;  // DEAF: drops all incoming audio
-                    break;
-                    
-                case RideRole.MuteBackseat:
-                    voiceChat.CanSpeak = false; // MUTE: mic never transmits
-                    voiceChat.CanHear = true;   // Can hear reactions
-                    break;
-            }
+            if (role != RideRole.MuteBackseat) StartMic(); // MUTE: mic never opens
+            UpdateStatus();
         }
 
-        // Continuously syncs UI state and microphone toggle (e.g., muting when ESC menu is open)
+        private void StartMic()
+        {
+            if (Microphone.devices == null || Microphone.devices.Length == 0)
+            {
+                Status = "NO MICROPHONE";
+                Debug.LogWarning("No microphone detected!");
+                return;
+            }
+            device = Microphone.devices[0];
+            micClip = Microphone.Start(device, true, 1, sampleRate);
+            Debug.Log("Always-on mic started: " + device);
+            UpdateStatus();
+        }
+
         private void Update()
         {
-            if (voiceChat == null) return;
+            if (session == null) return;
+            // ALWAYS-ON: no V key. Role + menu state gate capture.
+            if (role == RideRole.MuteBackseat || micClip == null || !CaptureAllowed) return;
+            if (Time.time < nextSend) return;
+            nextSend = Time.time + sendInterval;
 
-            // If CaptureAllowed is false (e.g., pause menu is open), disable the voice component entirely
-            voiceChat.enabled = CaptureAllowed;
+            int samples = (int)(sampleRate * sendInterval);
+            float[] buffer = new float[samples];
+            int pos = Microphone.GetPosition(device);
+            int start = pos - samples; if (start < 0) start = 0;
+            micClip.GetData(buffer, start);
 
-            // Update the status text displayed on the HUD
-            if (!CaptureAllowed)
-                Status = "PAUSED";
-            else if (role == RideRole.MuteBackseat)
-                Status = "MIC OFF / LISTENING";
-            else if (role == RideRole.DeafPassenger)
-                Status = "MIC ON / DEAF";
-            else
-                Status = "MIC ON / LISTENING";
+            float avg = 0f;
+            for (int i = 0; i < buffer.Length; i++) avg += Mathf.Abs(buffer[i]);
+            avg /= buffer.Length;
+
+            if (avg > silenceThreshold)
+                session.SendVoice(FloatsToBytes(buffer)); // same proven path as gestures/impacts
         }
 
-        // MultiplayerRide.cs subscribes to this for legacy lobby events.
-        // Actual audio playback is now handled entirely by NetworkVoiceChat via Mirror RPCs.
+        // Subscribed by MultiplayerRide: session.VoiceReceived += voice.Receive
         public void Receive(byte[] data)
         {
-            // Left intentionally empty - NetworkVoiceChat handles the actual audio playback
+            if (role == RideRole.DeafPassenger) return; // DEAF: drops all voice
+            if (data == null || data.Length < 2 || playback == null) return;
+
+            var clip = AudioClip.Create("RemoteVoice", data.Length / 2, 1, sampleRate, false);
+            clip.SetData(BytesToFloats(data), 0);
+            playback.PlayOneShot(clip);
+        }
+
+        private static byte[] FloatsToBytes(float[] f)
+        {
+            byte[] b = new byte[f.Length * 2];
+            for (int i = 0; i < f.Length; i++)
+            {
+                short s = (short)(Mathf.Clamp(f[i], -1f, 1f) * short.MaxValue);
+                b[i * 2] = (byte)(s & 0xFF);
+                b[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
+            }
+            return b;
+        }
+
+        private static float[] BytesToFloats(byte[] b)
+        {
+            float[] f = new float[b.Length / 2];
+            for (int i = 0; i < f.Length; i++)
+            {
+                short s = (short)(b[i * 2] | (b[i * 2 + 1] << 8));
+                f[i] = s / (float)short.MaxValue;
+            }
+            return f;
+        }
+
+        private void UpdateStatus()
+        {
+            Status = role == RideRole.MuteBackseat ? "MIC OFF / LISTENING" :
+                     role == RideRole.DeafPassenger ? "MIC ON / DEAF" : "MIC ON / LISTENING";
+        }
+
+        private void OnDestroy()
+        {
+            if (!string.IsNullOrEmpty(device) && Microphone.IsRecording(device))
+                Microphone.End(device);
         }
     }
 }

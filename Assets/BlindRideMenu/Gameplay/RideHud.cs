@@ -50,8 +50,8 @@ namespace BlindRide.Gameplay
             Label(clock,"Caption","TEAM TIME",new Vector2(16,-8),new Vector2(204,27),18,muted,true,TextAlignmentOptions.Center);
             timer=Label(clock,"Timer","00:00.0",new Vector2(12,-34),new Vector2(212,52),36,Color.white,true,TextAlignmentOptions.Center);
 
-            string controls = role == RideRole.BlindDriver ? "W / S  ACCELERATE & BRAKE    A / D  STEER    V  TALK" :
-                role == RideRole.DeafPassenger ? "MOUSE  LOOK    HOLD TAB  LOOK BACK    V  TALK" :
+            string controls = role == RideRole.BlindDriver ? "W / S  ACCELERATE & BRAKE    A / D  STEER   " :
+                role == RideRole.DeafPassenger ? "MOUSE  LOOK    HOLD TAB  LOOK BACK   " :
                 "1 LEFT   2 STRAIGHT   3 RIGHT   4 STOP   5 REVERSE   6 PARK   0 CLEAR";
             float width=role==RideRole.MuteBackseat?1100:820;
             var help = Panel(root,"Controls",new Vector2(.5f,0),new Vector2(.5f,0),
