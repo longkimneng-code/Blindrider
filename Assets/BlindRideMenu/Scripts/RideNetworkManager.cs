@@ -160,11 +160,10 @@ namespace BlindRide.Menu
         internal void PublishWorld(Gameplay.MultiplayerRide.WorldFrame frame)
         {
             if (!NetworkServer.active || !Running) return;
-            // KCP's unreliable channel drops stale state rather than delaying newer snapshots.
-            // The final result is repeated in the subsequent updates too.
+            // Drop stale movement snapshots, but deliver the parking result reliably.
             foreach (var seat in seats)
                 if (seat.Key != NetworkServer.localConnection)
-                    seat.Key.Send(new RideWorldMessage { frame = frame }, Channels.Unreliable);
+                    seat.Key.Send(new RideWorldMessage { frame = frame }, frame.finished ? Channels.Reliable : Channels.Unreliable);
         }
 
         internal void PublishImpact(float force)

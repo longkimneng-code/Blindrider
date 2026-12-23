@@ -19,9 +19,11 @@ namespace BlindRide.Gameplay
         private RideRole role;
         private TMP_FontAsset font;
         private Action leave;
+        private RideRouteMap routeMap;
         public bool MenuOpen => overlay != null && overlay.activeSelf;
+        public bool MapExpanded => routeMap != null && routeMap.Expanded;
 
-        public void Build(RideRole localRole, Action leaveAction)
+        public void Build(RideRole localRole, Action leaveAction, Transform vehicle, RideParkingTarget parkingTarget)
         {
             role = localRole;
             leave = leaveAction;
@@ -52,8 +54,8 @@ namespace BlindRide.Gameplay
 
             string controls = role == RideRole.BlindDriver ? "W / S  ACCELERATE & BRAKE    A / D  STEER   " :
                 role == RideRole.DeafPassenger ? "MOUSE  LOOK    HOLD TAB  LOOK BACK   " :
-                "1 LEFT   2 STRAIGHT   3 RIGHT   4 STOP   5 REVERSE   6 PARK   0 CLEAR";
-            float width=role==RideRole.MuteBackseat?1100:820;
+                "1 LEFT   2 STRAIGHT   3 RIGHT   4 STOP   5 REVERSE   6 PARK   0 CLEAR   M MAP";
+            float width=role==RideRole.MuteBackseat?1220:820;
             var help = Panel(root,"Controls",new Vector2(.5f,0),new Vector2(.5f,0),
                 new Vector2(0,30),new Vector2(width,60),navy);
             var helpText = Label(help,"Instructions",controls,new Vector2(12,-4),new Vector2(width-24,52),20,Color.white,true,TextAlignmentOptions.Center);
@@ -70,6 +72,12 @@ namespace BlindRide.Gameplay
 
             var exitHint=Panel(root,"Menu hint",new Vector2(1,0),new Vector2(1,0),new Vector2(-30,30),new Vector2(140,40),navy);
             Label(exitHint,"Escape","ESC  MENU",new Vector2(8,-3),new Vector2(124,33),17,muted,true,TextAlignmentOptions.Center);
+
+            if (role == RideRole.MuteBackseat)
+            {
+                routeMap = canvasObject.AddComponent<RideRouteMap>();
+                routeMap.Build(root, font, vehicle, parkingTarget);
+            }
 
             var layer=Panel(root,"Ride menu",new Vector2(.5f,.5f),new Vector2(.5f,.5f),Vector2.zero,new Vector2(680,400),navy);
             overlay=layer.gameObject;
@@ -102,6 +110,7 @@ namespace BlindRide.Gameplay
         public void ToggleMenu(bool open)
         {
             if(overlay==null)return;
+            if (open) CloseMap();
             overlay.SetActive(open);
             Cursor.lockState=open?CursorLockMode.None:CursorLockMode.Locked;
             Cursor.visible=open;
@@ -109,11 +118,15 @@ namespace BlindRide.Gameplay
 
         public void ShowResult(string title,string message)
         {
+            routeMap?.Hide();
             overlayTitle.text=title;
             overlayBody.text=message;
             resume.interactable=false;
             ToggleMenu(true);
         }
+
+        public void ToggleMap() => routeMap?.SetExpanded(!MapExpanded);
+        public void CloseMap() => routeMap?.SetExpanded(false);
 
         private RectTransform Panel(Transform parent,string name,Vector2 anchor,Vector2 pivot,Vector2 position,Vector2 size,Color color)
         {

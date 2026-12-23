@@ -42,12 +42,12 @@ namespace BlindRide.Gameplay
         private RideHud hud;
         private RideParkingTarget parkingTarget;
         private Rigidbody[] propBodies;
-        private InputAction drive, escape;
+        private InputAction drive, escape, mapToggle;
         private InputAction[] gestureInputs;
         private WorldFrame latest;
         private float wheelRoll, wheelSteering;
         private float nextDrive, nextSnapshot, elapsed, parkingTime;
-        private bool initialized, finished, finalShown, disconnectedShown;
+        private bool initialized, finished, finalShown, disconnectedShown, finalFramePublished;
         private int sequence;
         private float oldListenerVolume;
         private CursorLockMode oldCursorLock;
@@ -104,6 +104,9 @@ namespace BlindRide.Gameplay
             escape.Enable();
             if (role == RideRole.MuteBackseat)
             {
+                mapToggle = new InputAction("Route map", InputActionType.Button, "<Keyboard>/m");
+                mapToggle.performed += _ => ToggleRouteMap();
+                mapToggle.Enable();
                 gestureInputs = new InputAction[7];
                 for (int i = 0; i < gestureInputs.Length; i++)
                 {
@@ -119,7 +122,7 @@ namespace BlindRide.Gameplay
             voice = gameObject.AddComponent<RideVoice>();
             voice.Configure(session, role);
             hud = gameObject.AddComponent<RideHud>();
-            hud.Build(role, LeaveRide);
+            hud.Build(role, LeaveRide, transform, parkingTarget);
             session.WorldReceived += OnWorldReceived;
             session.GestureReceived += OnGestureReceived;
             session.VoiceReceived += voice.Receive;
@@ -158,8 +161,11 @@ namespace BlindRide.Gameplay
             }
 
             if (!disconnectedShown && !finalShown && escape.WasPressedThisFrame())
-                hud.ToggleMenu(!hud.MenuOpen);
-            rig.SetLookEnabled(!hud.MenuOpen && !disconnected && !finished);
+            {
+                if (hud.MapExpanded) hud.CloseMap();
+                else hud.ToggleMenu(!hud.MenuOpen);
+            }
+            rig.SetLookEnabled(!hud.MenuOpen && !hud.MapExpanded && !disconnected && !finished);
             voice.CaptureAllowed = session.RideRunning && !disconnected && !finished;
 
             if (!disconnected && !finished && session.RideRunning && role == RideRole.BlindDriver &&
@@ -200,6 +206,13 @@ namespace BlindRide.Gameplay
                 session.SendGesture(gesture);
         }
 
+        private void ToggleRouteMap()
+        {
+            if (initialized && role == RideRole.MuteBackseat && !session.ConnectionLost &&
+                !disconnectedShown && !finished && !hud.MenuOpen)
+                hud.ToggleMap();
+        }
+
         private void FixedUpdate()
         {
             if (!initialized || !session.IsHost) return;
@@ -216,14 +229,17 @@ namespace BlindRide.Gameplay
             {
                 finished = true;
                 movement.SetNetworkInput(Vector2.zero);
+                movement.enabled = false;
                 body.linearVelocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
+                body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+                body.isKinematic = true;
             }
         }
 
         private void LateUpdate()
         {
-            if (!initialized || !session.IsHost || !session.RideRunning ||
+            if (!initialized || !session.IsHost || !session.RideRunning || finalFramePublished ||
                 Time.unscaledTime < nextSnapshot) return;
             nextSnapshot = Time.unscaledTime + .05f;
             var frame = new WorldFrame
@@ -237,6 +253,7 @@ namespace BlindRide.Gameplay
             for (int i = 0; i < propBodies.Length; i++)
                 frame.props[i] = new BodyPose { position = propBodies[i].position, rotation = propBodies[i].rotation };
             session.PublishWorld(frame);
+            if (finished) finalFramePublished = true;
         }
 
         private void OnWorldReceived(WorldFrame frame)
@@ -323,6 +340,7 @@ namespace BlindRide.Gameplay
             impact.ImpactOccurred.RemoveListener(HostImpact);
         
             escape?.Dispose();
+            mapToggle?.Dispose();
             if (gestureInputs != null) 
                 foreach (var action in gestureInputs) action.Dispose();
         
