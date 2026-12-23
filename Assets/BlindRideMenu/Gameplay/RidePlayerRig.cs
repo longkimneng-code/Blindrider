@@ -18,6 +18,7 @@ namespace BlindRide.Gameplay
         private InputAction lookBack;
         private Quaternion restRotation;
         private Vector3 eyePosition;
+        private float backseatEyeOffset;
         private readonly Transform[] heads = new Transform[LobbySnapshot.Capacity];
         private readonly Quaternion[] headRest = new Quaternion[LobbySnapshot.Capacity];
         private readonly Vector2[] headAngles = new Vector2[LobbySnapshot.Capacity];
@@ -58,10 +59,18 @@ namespace BlindRide.Gameplay
             RegisterHead(RideRole.DeafPassenger, deafCamera);
             RegisterHead(RideRole.MuteBackseat, muteCamera);
 
-            // Keep our view independent of the neck animation. Other players see the full head.
+            // Keep the camera independent of the animated neck.
             selected.transform.SetParent(transform, true);
             var ownHead = heads[(int)role];
-            if (ownHead != null) ownHead.localScale *= .001f;
+            if (role == RideRole.MuteBackseat && ownHead != null)
+            {
+                backseatEyeOffset = Vector3.Dot(selected.transform.position - ownHead.position, transform.forward);
+                selected.nearClipPlane = .09f;
+            }
+            else if (ownHead != null)
+            {
+                ownHead.localScale *= .001f;
+            }
             ActiveCamera = selected;
             eyePosition = selected.transform.localPosition;
             restRotation = selected.transform.localRotation;
@@ -143,6 +152,13 @@ namespace BlindRide.Gameplay
                 angles = new Vector2(-85f, Mathf.DeltaAngle(0, target.eulerAngles.x));
             }
             view.localRotation = Quaternion.Slerp(view.localRotation, target, blend);
+            if (LocalRole == RideRole.MuteBackseat)
+            {
+                // Orbit the full-size head and leave room for the rear window.
+                Vector3 pivot = position - transform.forward * backseatEyeOffset;
+                float rear = Mathf.Clamp01(-Vector3.Dot(view.forward, transform.forward));
+                view.position = pivot + view.forward * Mathf.Lerp(backseatEyeOffset, .11f, rear);
+            }
             headAngles[(int)LocalRole] = angles;
         }
 
