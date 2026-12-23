@@ -160,7 +160,7 @@ namespace BlindRide.Gameplay
             if (!disconnectedShown && !finalShown && escape.WasPressedThisFrame())
                 hud.ToggleMenu(!hud.MenuOpen);
             rig.SetLookEnabled(!hud.MenuOpen && !disconnected && !finished);
-            voice.CaptureAllowed = !hud.MenuOpen && !disconnected && !finished;
+            voice.CaptureAllowed = session.RideRunning && !disconnected && !finished;
 
             if (!disconnected && !finished && session.RideRunning && role == RideRole.BlindDriver &&
                 Time.unscaledTime >= nextDrive)
@@ -183,7 +183,7 @@ namespace BlindRide.Gameplay
                 role == RideRole.DeafPassenger ? "Watch the backseat passenger" : "Guide the navigator with gestures";
             hud.SetStatus(status);
             hud.SetVoice(role == RideRole.DeafPassenger ? "HEARING OFF  /  " + voice.Status :
-                role == RideRole.MuteBackseat ? "MICROPHONE OFF  /  Listening" : voice.Status);
+                voice.Status);
 
             if (finished && !finalShown && !disconnectedShown)
             {

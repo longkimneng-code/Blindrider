@@ -114,7 +114,15 @@ namespace BlindRide.Menu
     public struct RideDriveMessage : NetworkMessage { public Vector2 input; }
     public struct RideLookMessage : NetworkMessage { public RideRole role; public Vector2 angles; }
     public struct RideGestureMessage : NetworkMessage { public RideGesture gesture; }
-    public struct RideVoiceMessage : NetworkMessage { public byte[] samples; }
+    public struct RideVoiceMessage : NetworkMessage
+    {
+        public const int SampleRate = 16000;
+        public const int SamplesPerPacket = SampleRate / 25;
+        public const int PacketBytes = SamplesPerPacket * sizeof(short);
+
+        public RideRole speaker;
+        public byte[] samples;
+    }
     public struct RideWorldMessage : NetworkMessage { public MultiplayerRide.WorldFrame frame; }
     public struct RideImpactMessage : NetworkMessage { public float force; }
 }

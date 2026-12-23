@@ -42,7 +42,7 @@ namespace BlindRide.Menu
             NetworkClient.RegisterHandler<RideWorldMessage>(m => Session.ReceiveWorld(m.frame));
             NetworkClient.RegisterHandler<RideLookMessage>(Session.ReceiveLook);
             NetworkClient.RegisterHandler<RideGestureMessage>(m => Session.ReceiveGesture(m.gesture));
-            NetworkClient.RegisterHandler<RideVoiceMessage>(m => Session.ReceiveVoice(m.samples));
+            NetworkClient.RegisterHandler<RideVoiceMessage>(Session.ReceiveVoice);
             NetworkClient.RegisterHandler<RideImpactMessage>(m => Session.ReceiveImpact(m.force));
         }
 
@@ -147,7 +147,8 @@ namespace BlindRide.Menu
         private void Voice(NetworkConnectionToClient connection, RideVoiceMessage message)
         {
             if (!TryRole(connection, out RideRole role) || role == RideRole.MuteBackseat ||
-                message.samples == null || message.samples.Length != 1280) return;
+                message.samples == null || message.samples.Length != RideVoiceMessage.PacketBytes) return;
+            message.speaker = role;
             foreach (var seat in seats)
                 if (seat.Key != connection && roster.Players[seat.Value].Role != RideRole.DeafPassenger)
                     seat.Key.Send(message);

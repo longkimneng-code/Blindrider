@@ -29,7 +29,7 @@ namespace BlindRide.Menu
         public event Action<MultiplayerRide.WorldFrame> WorldReceived;
         public event Action<RideLookMessage> LookReceived;
         public event Action<RideGesture> GestureReceived;
-        public event Action<byte[]> VoiceReceived;
+        public event Action<RideVoiceMessage> VoiceReceived;
         public event Action<float> ImpactReceived;
 
         private RideNetworkManager manager;
@@ -211,7 +211,7 @@ namespace BlindRide.Menu
 
         internal void ReceiveWorld(MultiplayerRide.WorldFrame frame) => WorldReceived?.Invoke(frame);
         internal void ReceiveGesture(RideGesture gesture) => GestureReceived?.Invoke(gesture);
-        internal void ReceiveVoice(byte[] samples) => VoiceReceived?.Invoke(samples);
+        internal void ReceiveVoice(RideVoiceMessage message) => VoiceReceived?.Invoke(message);
         internal void ReceiveImpact(float force) => ImpactReceived?.Invoke(force);
 
         public void Leave(bool notify = true)

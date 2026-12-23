@@ -1,117 +1,158 @@
 using BlindRide.Menu;
 using UnityEngine;
+using static BlindRide.Menu.RideVoiceMessage;
 
 namespace BlindRide.Gameplay
 {
-    public class RideVoice : MonoBehaviour
+    public sealed class RideVoice : MonoBehaviour
     {
-        public string Status { get; private set; } = "Connecting...";
-        public bool CaptureAllowed { get; set; } = true;
+        public string Status { get; private set; } = "MIC OFF";
+        public bool CaptureAllowed { get; set; }
 
-        [Header("Voice")]
-        public int sampleRate = 16000;
-        public float sendInterval = 0.05f;
-        public float silenceThreshold = 0.01f;
-
+        private readonly byte[] packet = new byte[PacketBytes];
+        private readonly Speaker[] speakers = new Speaker[2];
         private LobbySession session;
         private RideRole role;
-        private AudioClip micClip;
+        private AudioClip mic;
         private string device;
-        private float nextSend;
-        private AudioSource playback;
+        private float[] input;
+        private int cursor;
+        private float retryAt;
 
         public void Configure(LobbySession lobby, RideRole playerRole)
         {
             session = lobby;
             role = playerRole;
-
-            playback = gameObject.AddComponent<AudioSource>();
-            playback.spatialBlend = 0f; // teammates must be clearly audible
-
-            if (role != RideRole.MuteBackseat) StartMic(); // MUTE: mic never opens
-            UpdateStatus();
-        }
-
-        private void StartMic()
-        {
-            if (Microphone.devices == null || Microphone.devices.Length == 0)
-            {
-                Status = "NO MICROPHONE";
-                Debug.LogWarning("No microphone detected!");
-                return;
-            }
-            device = Microphone.devices[0];
-            micClip = Microphone.Start(device, true, 1, sampleRate);
-            Debug.Log("Always-on mic started: " + device);
-            UpdateStatus();
+            if (role == RideRole.MuteBackseat) Status = "MIC OFF / LISTENING";
         }
 
         private void Update()
         {
-            if (session == null) return;
-            // ALWAYS-ON: no V key. Role + menu state gate capture.
-            if (role == RideRole.MuteBackseat || micClip == null || !CaptureAllowed) return;
-            if (Time.time < nextSend) return;
-            nextSend = Time.time + sendInterval;
-
-            int samples = (int)(sampleRate * sendInterval);
-            float[] buffer = new float[samples];
-            int pos = Microphone.GetPosition(device);
-            int start = pos - samples; if (start < 0) start = 0;
-            micClip.GetData(buffer, start);
-
-            float avg = 0f;
-            for (int i = 0; i < buffer.Length; i++) avg += Mathf.Abs(buffer[i]);
-            avg /= buffer.Length;
-
-            if (avg > silenceThreshold)
-                session.SendVoice(FloatsToBytes(buffer)); // same proven path as gestures/impacts
-        }
-
-        // Subscribed by MultiplayerRide: session.VoiceReceived += voice.Receive
-        public void Receive(byte[] data)
-        {
-            if (role == RideRole.DeafPassenger) return; // DEAF: drops all voice
-            if (data == null || data.Length < 2 || playback == null) return;
-
-            var clip = AudioClip.Create("RemoteVoice", data.Length / 2, 1, sampleRate, false);
-            clip.SetData(BytesToFloats(data), 0);
-            playback.PlayOneShot(clip);
-        }
-
-        private static byte[] FloatsToBytes(float[] f)
-        {
-            byte[] b = new byte[f.Length * 2];
-            for (int i = 0; i < f.Length; i++)
+            if (role != RideRole.BlindDriver && role != RideRole.DeafPassenger) return;
+            if (!CaptureAllowed || session == null || !session.RideRunning)
             {
-                short s = (short)(Mathf.Clamp(f[i], -1f, 1f) * short.MaxValue);
-                b[i * 2] = (byte)(s & 0xFF);
-                b[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
+                if (mic != null) StopMic();
+                Status = "MIC OFF";
+                return;
             }
-            return b;
-        }
 
-        private static float[] BytesToFloats(byte[] b)
-        {
-            float[] f = new float[b.Length / 2];
-            for (int i = 0; i < f.Length; i++)
+            if (mic == null)
             {
-                short s = (short)(b[i * 2] | (b[i * 2 + 1] << 8));
-                f[i] = s / (float)short.MaxValue;
+                if (Time.unscaledTime < retryAt) return;
+                retryAt = Time.unscaledTime + 3f;
+                Status = "NO MICROPHONE";
+                var devices = Microphone.devices;
+                if (devices.Length == 0) return;
+                device = devices[0];
+                Status = "MIC UNAVAILABLE";
+                mic = Microphone.Start(device, true, 1, SampleRate);
+                if (mic == null) return;
+                input = new float[SamplesPerPacket * mic.channels];
+                cursor = 0;
+                Status = "MIC STARTING";
+                return;
             }
-            return f;
+
+            int position = Microphone.GetPosition(device);
+            if (position < 0 || !Microphone.IsRecording(device))
+            {
+                StopMic();
+                Status = "MIC UNAVAILABLE";
+                return;
+            }
+
+            // Read every complete 40 ms chunk, even when the frame rate varies.
+            int channels = mic.channels;
+            int available = (position - cursor + mic.samples) % mic.samples;
+            while (available >= SamplesPerPacket)
+            {
+                if (!mic.GetData(input, cursor)) break;
+                cursor = (cursor + SamplesPerPacket) % mic.samples;
+                available -= SamplesPerPacket;
+                for (int i = 0; i < SamplesPerPacket; i++)
+                {
+                    float sum = 0;
+                    for (int c = 0; c < channels; c++)
+                        sum += input[i * channels + c];
+                    short value = (short)(Mathf.Clamp(sum / channels, -1f, 1f) * short.MaxValue);
+                    packet[2 * i] = (byte)value;
+                    packet[2 * i + 1] = (byte)(value >> 8);
+                }
+                session.SendVoice(packet);
+                Status = "MIC ON";
+            }
         }
 
-        private void UpdateStatus()
+        public void Receive(RideVoiceMessage message)
         {
-            Status = role == RideRole.MuteBackseat ? "MIC OFF / LISTENING" :
-                     role == RideRole.DeafPassenger ? "MIC ON / DEAF" : "MIC ON / LISTENING";
+            if (role == RideRole.DeafPassenger || message.speaker == role ||
+                message.samples == null || message.samples.Length != PacketBytes) return;
+            int index = (int)message.speaker;
+            if (index < 0 || index >= speakers.Length) return;
+            speakers[index] ??= new Speaker(gameObject);
+            speakers[index].Play(message.samples);
+        }
+
+        // Each speaker has a separate playback clock so two people can talk at once.
+        private sealed class Speaker
+        {
+            private const double Duration = (double)SamplesPerPacket / SampleRate;
+            private readonly AudioSource[] sources = new AudioSource[8];
+            private readonly float[] samples = new float[SamplesPerPacket];
+            private double next;
+            private int slot;
+
+            public Speaker(GameObject owner)
+            {
+                for (int i = 0; i < sources.Length; i++)
+                {
+                    var source = owner.AddComponent<AudioSource>();
+                    source.playOnAwake = false;
+                    source.clip = AudioClip.Create("Voice", SamplesPerPacket, 1, SampleRate, false);
+                    sources[i] = source;
+                }
+            }
+
+            public void Play(byte[] bytes)
+            {
+                double now = AudioSettings.dspTime;
+                if (next <= now) next = now + 2 * Duration;
+                if (next + Duration > now + sources.Length * Duration) return;
+
+                for (int i = 0; i < samples.Length; i++)
+                    samples[i] = (short)(bytes[2 * i] | bytes[2 * i + 1] << 8) / 32768f;
+
+                var source = sources[slot];
+                source.clip.SetData(samples, 0);
+                source.PlayScheduled(next);
+                next += Duration;
+                slot = (slot + 1) % sources.Length;
+            }
+
+            public void Dispose()
+            {
+                foreach (var source in sources)
+                    if (source != null) Destroy(source.clip);
+            }
+        }
+
+        private void StopMic()
+        {
+            if (mic == null) return;
+            Microphone.End(device);
+            Destroy(mic);
+            mic = null;
+        }
+
+        private void OnDisable()
+        {
+            StopMic();
+            Status = "MIC OFF";
         }
 
         private void OnDestroy()
         {
-            if (!string.IsNullOrEmpty(device) && Microphone.IsRecording(device))
-                Microphone.End(device);
+            foreach (var speaker in speakers) speaker?.Dispose();
         }
     }
 }
