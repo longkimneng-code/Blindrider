@@ -89,9 +89,9 @@ namespace BlindRide.Gameplay
                 .OrderBy(r => HierarchyKey(r.transform), StringComparer.Ordinal).ToArray();
 
             movement.SetNetworkInput(Vector2.zero);
+            movement.enabled = session.IsHost;
             if (!session.IsHost)
             {
-                movement.enabled = false;
                 MakeReplica(body);
                 foreach (var prop in propBodies) MakeReplica(prop);
             }
@@ -180,7 +180,7 @@ namespace BlindRide.Gameplay
                 !session.RideRunning ? "Loading players " + session.LoadedPlayers + " / 3" :
                 parkingTime > 0 ? "Parking... hold still" :
                 role == RideRole.BlindDriver ? "Listen to your navigator" :
-                role == RideRole.DeafPassenger ? "Read the backseat player's signal" : "Guide the navigator with gestures";
+                role == RideRole.DeafPassenger ? "Watch the backseat passenger" : "Guide the navigator with gestures";
             hud.SetStatus(status);
             hud.SetVoice(role == RideRole.DeafPassenger ? "HEARING OFF  /  " + voice.Status :
                 role == RideRole.MuteBackseat ? "MICROPHONE OFF  /  Listening" : voice.Status);

@@ -59,11 +59,11 @@ namespace BlindRide.Gameplay
             var helpText = Label(help,"Instructions",controls,new Vector2(12,-4),new Vector2(width-24,52),20,Color.white,true,TextAlignmentOptions.Center);
             helpText.textWrappingMode = TextWrappingModes.NoWrap;
 
-            if (role != RideRole.BlindDriver)
+            if (role == RideRole.MuteBackseat)
             {
                 var signalBox=Panel(root,"Gesture",new Vector2(.5f,0),new Vector2(.5f,0),
                     new Vector2(0,106),new Vector2(410,78),navy);
-                Label(signalBox,"Signal caption",role==RideRole.DeafPassenger?"BACKSEAT SIGNAL":"YOUR GESTURE",
+                Label(signalBox,"Signal caption","YOUR GESTURE",
                     new Vector2(12,-5),new Vector2(386,28),18,muted,true,TextAlignmentOptions.Center);
                 signal=Label(signalBox,"Signal","NO SIGNAL",new Vector2(12,-32),new Vector2(386,42),31,gold,true,TextAlignmentOptions.Center);
             }

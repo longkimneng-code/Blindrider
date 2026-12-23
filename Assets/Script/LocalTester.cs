@@ -12,7 +12,17 @@ public class LocalRoleTester : MonoBehaviour
 {
     public RideRole testRole = RideRole.BlindDriver;
 
-    private void Awake() => Apply(testRole);
+    private void Awake()
+    {
+        // The lobby assigns seats before the scene loads, before the ride is initialized.
+        if (!Application.isEditor || LobbySession.SelectedRole != RideRole.Unselected)
+        {
+            enabled = false;
+            return;
+        }
+
+        Apply(testRole);
+    }
 
     private void Update()
     {
